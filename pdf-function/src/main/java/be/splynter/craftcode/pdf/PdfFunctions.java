@@ -1,9 +1,13 @@
 package be.splynter.craftcode.pdf;
 
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -14,10 +18,14 @@ import java.util.function.Function;
 public class PdfFunctions {
 
 	@Bean
-	public Function<String, PdfDocument> renderInvoicePdf(InvoicePdfRenderer renderer, JsonMapper json) {
+	public Function<String, PdfDocument> renderInvoicePdf(InvoicePdfRenderer renderer, JsonMapper json, Validator validator) {
 		return message -> {
-			// The message comes from our own Invoice API, so we can trust it.
+			// Do not trust the message, even if it "comes from our own API": validate before use, reject, do not repair.
 			PdfJob job = json.readValue(message, PdfJob.class);
+			Set<ConstraintViolation<PdfJob>> violations = validator.validate(job);
+			if (!violations.isEmpty()) {
+				throw new ConstraintViolationException(violations);
+			}
 			return new PdfDocument("pdfs/" + job.orgId() + "/" + job.number() + ".pdf", renderer.render(job));
 		};
 	}
